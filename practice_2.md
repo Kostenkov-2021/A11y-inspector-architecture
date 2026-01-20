@@ -8,21 +8,37 @@
 ## 1. Диаграмма пользовательских сценариев (Use Case Diagram)
 Диаграмма описывает верхнеуровневый функционал системы и основные сценарии взаимодействия пользователей с сервисом.
 
+```
 @startuml
-actor User
-actor Admin
+left to right direction
+
+actor "User" as User
+actor "Admin" as Admin
 
 rectangle "Accessibility Service" {
-  User --> (Enter URL)
-  User --> (Run accessibility check)
-  User --> (View results)
-  User --> (Generate report)
-  User --> (View check history)
 
+  User --> (Run accessibility check)
+  User --> (View check history)
+  User --> (Generate report)
+  User --> (View results)
+  
+  (Run accessibility check) --> (Enter URL) : <<include>>
+  (Run accessibility check) --> (Analyze page accessibility) : <<include>>
+  (Run accessibility check) --> (Save check result) : <<include>>
+  (Run accessibility check) --> (Validate URL) : <<include>>
+  
+  (Analyze page accessibility) --> (Handle analysis errors) : <<extend>>
+  (Analyze page accessibility) --> (Detect accessibility issues) : <<include>>
+  
   Admin --> (Manage system settings)
+  Admin --> (Update accessibility check rules)
+
 }
 
+Admin --|> User
 @enduml
+
+```
 
 ## 2. Диаграммы последовательностей (Sequence Diagrams)
 ### 2.1 Сценарий: Проверка доступности веб-страницы
@@ -83,56 +99,104 @@ UI -> User : Display history
 
 ### 3 Диаграмма классов
 
+```
 @startuml
 
-class User {
-  id
-  name
-  email
+' ====== Вспомогательные типы ======
+
+enum SeverityLevel {
+  LOW
+  MEDIUM
+  HIGH
 }
 
-class Admin
+enum CheckStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ReportFormat {
+  HTML
+  Markdown
+  JSON
+}
+
+' ====== Классы ======
+
+class User {
+  +id: UUID
+  +name: String
+  +email: String
+  +getHistory(): List<AccessibilityCheck>
+  +runAccessibilityCheck(url: String): AccessibilityCheck
+}
+
+class Admin {
+  +updateRules(name: String, description: String, reference: String, severityLevel: SeverityLevel): void
+  +manageSystemSettings(): void
+}
 
 class AccessibilityCheck {
-  id
-  url
-  date
-  status
+  +id: UUID
+  +url: String
+  +createdAt: DateTime
+  +status: CheckStatus
+  +run(): void
+  +generateReport(analyzer: Analyzer): Report
+  +checkURL(url: String): Bool
 }
 
-class Analyzer {
-  analyze()
+class Analyzer <<Domain Service>>{
+  +rules: List<AccessibilityRule>
+  +analyze(url: String): List<AccessibilityIssue>
+}
+
+class AccessibilityRule {
+  +id: String
+  +name: String
+  +description: String
+  +reference: String
+  +severity: SeverityLevel
+  +check(html: String): Optional<AccessibilityIssue>
 }
 
 class AccessibilityIssue {
-  code
-  description
-  severity
+  +code: String
+  +description: String
+  +severity: SeverityLevel
 }
 
 class Report {
-  id
-  createdAt
+  +id: UUID
+  +createdAt: DateTime
+  +format: ReportFormat
+  +reportData: String
 }
 
-class History {
-  getChecks()
+class HistoryService <<Domain Service>> {
+  +getChecks(userId: UUID): List<AccessibilityCheck>
+  +clearHistory(userId: UUID): void
 }
 
 class Database {
-  save()
-  load()
+  +save(entity): void
+  +load(id: UUID)
 }
 
-User "1" -- "*" AccessibilityCheck
-AccessibilityCheck "1" -- "*" AccessibilityIssue
-AccessibilityCheck "1" -- "1" Report
-AccessibilityCheck --> Analyzer
-History --> Database
-User --> History
-Admin --|> User
+' ====== Связи ======
+
+User <|-- Admin : is a
+User "1" *-- "0..*" AccessibilityCheck : has a
+AccessibilityCheck ..> Analyzer : Использует
+Analyzer ..> AccessibilityRule : Использует
+Admin "1" --> "*" AccessibilityRule : Администрирует
+AccessibilityCheck "1" *-- "*" AccessibilityIssue : has a
+AccessibilityCheck "1" *-- "1" Report : has a
+User ..> HistoryService : Использует
+HistoryService ..> Database : Использует
+AccessibilityCheck ..> Database : Использует
+AccessibilityRule ..> Database : Использует
 
 @enduml
-
-
-
+```
